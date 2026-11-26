@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>CDP Audio Processor</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app">
+    <aside class="browser">
+      <input id="search" type="search" placeholder="Search processors" autocomplete="off" spellcheck="false">
+      <div id="categories" class="chips"></div>
+      <div id="list" class="list" role="listbox" aria-label="Processors"></div>
+      <div class="status" id="cdpStatus"></div>
+    </aside>
+
+    <main class="editor">
+      <header class="clipbar">
+        <div><span class="dim">Clip</span> <span id="clipName"></span></div>
+        <div class="dim" id="clipMeta"></div>
+      </header>
+
+      <section class="chain">
+        <div class="chain-row" id="chain"></div>
+        <div class="chain-tools">
+          <button id="addStage" title="Add the selected processor as a new stage">+ Stage</button>
+          <select id="presetSelect" title="Load preset"><option value="">Presets…</option></select>
+          <input id="presetName" placeholder="Preset name" maxlength="60">
+          <button id="savePreset">Save</button>
+        </div>
+      </section>
+
+      <section class="proc">
+        <div class="proc-head">
+          <h1 id="procName">Choose a processor</h1>
+          <button id="fav" class="icon" title="Favorite">☆</button>
+          <a id="docs" target="_blank" rel="noreferrer">CDP docs</a>
+        </div>
+        <p id="procDesc" class="dim"></p>
+        <form id="params" class="params" autocomplete="off"></form>
+        <div id="help" class="help"></div>
+      </section>
+
+      <section class="waves">
+        <div class="wave"><span class="wave-label">Original</span><canvas id="waveIn" height="64"></canvas></div>
+        <div class="wave"><span class="wave-label" id="outLabel">Processed</span><canvas id="waveOut" height="64"></canvas></div>
+      </section>
+
+      <footer class="transport">
+        <button id="preview" class="primary">Preview</button>
+        <button id="playOrig">▶ Original</button>
+        <button id="playProc" disabled>▶ Processed</button>
+        <button id="stop">■</button>
+        <span class="sep"></span>
+        <button id="randomize" title="Randomize within the suggested ranges">Randomize</button>
+        <input id="seed" class="seed" type="number" min="0" max="4294967295" title="Random seed (reproducible)">
+        <button id="reset">Reset</button>
+        <span class="grow"></span>
+        <div class="progress" id="progress" hidden><div class="bar" id="bar"></div><span id="progressText"></span><button id="cancelJob" class="small">Cancel</button></div>
+      </footer>
+
+      <footer class="apply">
+        <label class="dim" for="placement">Place result</label>
+        <select id="placement"></select>
+        <span id="placementNote" class="note"></span>
+        <span class="grow"></span>
+        <button id="close">Close</button>
+        <button id="apply" class="primary" disabled>Apply</button>
+      </footer>
+    </main>
+  </div>
+  <audio id="audio" preload="none"></audio>
+  <script src="app.js"></script>
+</body>
+</html>

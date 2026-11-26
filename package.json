@@ -1,0 +1,25 @@
+{
+  "name": "cdp-audio-processor",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Offline CDP (Composers' Desktop Project) processing for Ableton Live arrangement audio clips, built on the Ableton Extensions SDK.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "main": "dist/extension.cjs",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node --test --test-reporter=spec \"test/**/*.test.ts\"",
+    "build": "node scripts/build.mjs",
+    "build:probe": "node scripts/build.mjs --probe",
+    "package": "node scripts/package.mjs",
+    "package:probe": "node scripts/package.mjs --probe",
+    "registry:extract": "node scripts/extract-cdparams.ts",
+    "start": "npm run build && extensions-cli run"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.9.0"
+  }
+}

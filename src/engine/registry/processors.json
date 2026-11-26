@@ -1,0 +1,239 @@
+{
+  "$comment": "Ranges/defaults come from `cdparams <process> <mode> ...` (CDP 8.0.0) and were checked by invoking the executables; see docs/CDP_RESEARCH.md. Add new processors with status 'extracted' until tests exist.",
+  "processors": [
+    {
+      "id": "modify.speed.semitones",
+      "name": "Tape Transpose",
+      "category": "Pitch & Speed",
+      "description": "Changes speed and pitch together, like varispeed tape, by a (fractional) number of semitones. Output length changes: up = shorter, down = longer.",
+      "program": "modify",
+      "subcommand": "speed",
+      "mode": 2,
+      "cdpProcess": 197,
+      "domain": "time",
+      "input": { "channels": "any" },
+      "output": { "length": "variable" },
+      "params": [
+        {
+          "id": "transposition",
+          "label": "Transposition",
+          "type": "float",
+          "cli": { "kind": "positional" },
+          "description": "Transposition in semitones. Positive = higher and shorter.",
+          "unit": "st",
+          "default": 0,
+          "min": -96,
+          "max": 96,
+          "displayMin": -12,
+          "displayMax": 12,
+          "scale": "linear",
+          "timeVarying": true
+        },
+        {
+          "id": "outfileTimes",
+          "label": "Envelope times are output times",
+          "type": "bool",
+          "cli": { "kind": "switch", "flag": "-o" },
+          "description": "When the transposition is an envelope, read its times as output-file times instead of input-file times.",
+          "default": false
+        }
+      ],
+      "deterministic": true,
+      "docs": "https://www.composersdesktop.com/docs/html/cgromody.htm#SPEED",
+      "platforms": ["darwin-x64", "darwin-arm64-rosetta", "win32-x64", "linux-x64"],
+      "verification": { "status": "verified-cli", "cdpVersion": "8.0.0", "date": "2026-11-26", "notes": "Stereo/mono, 16/24/32f input; format preserved." }
+    },
+    {
+      "id": "modify.loudness.db",
+      "name": "Gain (dB)",
+      "category": "Loudness",
+      "description": "Changes level by a fixed number of decibels. Useful as a reference processor and before chained processes.",
+      "program": "modify",
+      "subcommand": "loudness",
+      "mode": 2,
+      "cdpProcess": 195,
+      "domain": "time",
+      "input": { "channels": "any" },
+      "output": { "length": "same" },
+      "params": [
+        {
+          "id": "gain",
+          "label": "Gain",
+          "type": "float",
+          "cli": { "kind": "positional" },
+          "description": "Gain in dB.",
+          "unit": "dB",
+          "default": 0,
+          "min": -96,
+          "max": 96,
+          "displayMin": -24,
+          "displayMax": 24,
+          "scale": "linear"
+        }
+      ],
+      "deterministic": true,
+      "docs": "https://www.composersdesktop.com/docs/html/cgromody.htm#LOUDNESS",
+      "platforms": ["darwin-x64", "darwin-arm64-rosetta", "win32-x64", "linux-x64"],
+      "verification": { "status": "verified-cli", "cdpVersion": "8.0.0", "date": "2026-11-26" }
+    },
+    {
+      "id": "modify.radical.reverse",
+      "name": "Reverse",
+      "category": "Radical",
+      "description": "Plays the sound backwards.",
+      "program": "modify",
+      "subcommand": "radical",
+      "mode": 1,
+      "cdpProcess": 201,
+      "domain": "time",
+      "input": { "channels": "any" },
+      "output": { "length": "same" },
+      "params": [],
+      "deterministic": true,
+      "docs": "https://www.composersdesktop.com/docs/html/cgromody.htm#RADICAL",
+      "platforms": ["darwin-x64", "darwin-arm64-rosetta", "win32-x64", "linux-x64"],
+      "verification": { "status": "verified-cli", "cdpVersion": "8.0.0", "date": "2026-11-26" }
+    },
+    {
+      "id": "modify.radical.ringmod",
+      "name": "Ring Modulate",
+      "category": "Radical",
+      "description": "Ring-modulates the sound with a sine wave.",
+      "program": "modify",
+      "subcommand": "radical",
+      "mode": 5,
+      "cdpProcess": 201,
+      "domain": "time",
+      "input": { "channels": "any" },
+      "output": { "length": "same" },
+      "params": [
+        {
+          "id": "frequency",
+          "label": "Modulating frequency",
+          "type": "float",
+          "cli": { "kind": "positional" },
+          "description": "Frequency of the modulating sine wave.",
+          "unit": "Hz",
+          "default": 60,
+          "min": 0.1,
+          "max": 24000,
+          "maxFrom": "nyquist",
+          "displayMin": 16,
+          "displayMax": 400,
+          "scale": "log",
+          "timeVarying": true
+        }
+      ],
+      "deterministic": true,
+      "docs": "https://www.composersdesktop.com/docs/html/cgromody.htm#RADICAL",
+      "platforms": ["darwin-x64", "darwin-arm64-rosetta", "win32-x64", "linux-x64"],
+      "verification": { "status": "verified-cli", "cdpVersion": "8.0.0", "date": "2026-11-26" }
+    },
+    {
+      "id": "distort.multiply",
+      "name": "Wavecycle Multiply",
+      "category": "Distortion",
+      "description": "Distorts by multiplying the frequency of each 'wavecycle' (zero-crossing segment). Mono-only in CDP; stereo clips are processed per channel.",
+      "program": "distort",
+      "subcommand": "multiply",
+      "cdpProcess": 105,
+      "domain": "time",
+      "input": { "channels": "mono" },
+      "output": { "length": "variable" },
+      "params": [
+        {
+          "id": "multiplier",
+          "label": "Multiplier",
+          "type": "int",
+          "cli": { "kind": "positional" },
+          "description": "Integer wavecycle frequency multiplier.",
+          "unit": "×",
+          "default": 2,
+          "min": 2,
+          "max": 16,
+          "scale": "linear"
+        },
+        {
+          "id": "smooth",
+          "label": "Smoothing",
+          "type": "bool",
+          "cli": { "kind": "switch", "flag": "-s" },
+          "description": "Try this if glitches appear.",
+          "default": false
+        }
+      ],
+      "deterministic": true,
+      "docs": "https://www.composersdesktop.com/docs/html/cdistort.htm#MULTIPLY",
+      "platforms": ["darwin-x64", "darwin-arm64-rosetta", "win32-x64", "linux-x64"],
+      "verification": { "status": "verified-cli", "cdpVersion": "8.0.0", "date": "2026-11-26", "notes": "Rejects stereo input (exit 255); per-channel split verified." }
+    },
+    {
+      "id": "blur.blur",
+      "name": "Spectral Blur",
+      "category": "Spectral",
+      "description": "Time-averages the spectrum over a number of analysis windows, smearing transients.",
+      "program": "blur",
+      "subcommand": "blur",
+      "cdpProcess": 31,
+      "domain": "spectral",
+      "input": { "channels": "mono" },
+      "output": { "length": "same" },
+      "params": [
+        {
+          "id": "windows",
+          "label": "Blurring",
+          "type": "int",
+          "cli": { "kind": "positional" },
+          "description": "Number of analysis windows to average over.",
+          "unit": "windows",
+          "default": 16,
+          "min": 1,
+          "max": 1026,
+          "maxFrom": "analysisWindows",
+          "displayMin": 1,
+          "displayMax": 64,
+          "scale": "linear",
+          "timeVarying": true
+        }
+      ],
+      "deterministic": true,
+      "docs": "https://www.composersdesktop.com/docs/html/cblur.htm#BLUR",
+      "platforms": ["darwin-x64", "darwin-arm64-rosetta", "win32-x64", "linux-x64"],
+      "verification": { "status": "verified-cli", "cdpVersion": "8.0.0", "date": "2026-11-26" }
+    },
+    {
+      "id": "stretch.time",
+      "name": "Spectral Time-Stretch",
+      "category": "Spectral",
+      "description": "Phase-vocoder time-stretch without changing pitch.",
+      "program": "stretch",
+      "subcommand": "time",
+      "mode": 1,
+      "cdpProcess": 9,
+      "domain": "spectral",
+      "input": { "channels": "mono" },
+      "output": { "length": "variable" },
+      "params": [
+        {
+          "id": "stretch",
+          "label": "Stretch",
+          "type": "float",
+          "cli": { "kind": "positional" },
+          "description": "Time-stretch multiplier (2 = twice as long).",
+          "unit": "×",
+          "default": 1,
+          "min": 0.0001,
+          "max": 10000,
+          "displayMin": 0.0625,
+          "displayMax": 16,
+          "scale": "log",
+          "timeVarying": true
+        }
+      ],
+      "deterministic": true,
+      "docs": "https://www.composersdesktop.com/docs/html/cstretch.htm#TIME",
+      "platforms": ["darwin-x64", "darwin-arm64-rosetta", "win32-x64", "linux-x64"],
+      "verification": { "status": "verified-cli", "cdpVersion": "8.0.0", "date": "2026-11-26" }
+    }
+  ]
+}
