@@ -6,3 +6,10 @@ vendor/*.tgz
 vendor/sdk-runtime/
 .test-tmp/
 .DS_Store
+tools/cdparams-ext/bin/
+tools/cdparams-ext/build/
+.import-cache/
+# stray CDP outputs must never be committed
+/*.wav
+/*.ana
+/.mmx

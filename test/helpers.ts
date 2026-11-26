@@ -83,3 +83,42 @@ export async function writeWav(dir: string, name: string, o: SynthOptions = {}):
   await writeFile(p, makeWav(o));
   return p;
 }
+
+/**
+ * Richer deterministic test signal for importer smoke tests: a harmonic tone
+ * with vibrato, noise bursts and an amplitude envelope, so pitch-, onset-,
+ * grain- and waveset-based processes all find material.
+ */
+export function makeRichWav(o: { channels: number; seconds: number; sampleRate?: number }): Buffer {
+  const sr = o.sampleRate ?? 48000;
+  const frames = Math.round(o.seconds * sr);
+  const data = Buffer.alloc(frames * o.channels * 4);
+  let seed = 12345;
+  const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff) * 2 - 1;
+  for (let i = 0; i < frames; i++) {
+    const t = i / sr;
+    const beat = (t * 4) % 1; // 4 events per second
+    const env = Math.exp(-beat * 6);
+    for (let c = 0; c < o.channels; c++) {
+      const f0 = 220 * (c === 0 ? 1 : 1.5) * (1 + 0.01 * Math.sin(2 * Math.PI * 5 * t));
+      let v = 0;
+      for (let h = 1; h <= 6; h++) v += Math.sin(2 * Math.PI * f0 * h * t) / h;
+      v = 0.3 * v * (0.3 + 0.7 * env) + (beat < 0.03 ? 0.4 * rnd() : 0.01 * rnd());
+      data.writeFloatLE(Math.max(-0.95, Math.min(0.95, v)), (i * o.channels + c) * 4);
+    }
+  }
+  const hdr = Buffer.alloc(44);
+  hdr.write("RIFF", 0, "ascii");
+  hdr.writeUInt32LE(36 + data.length, 4);
+  hdr.write("WAVEfmt ", 8, "ascii");
+  hdr.writeUInt32LE(16, 16);
+  hdr.writeUInt16LE(3, 20);
+  hdr.writeUInt16LE(o.channels, 22);
+  hdr.writeUInt32LE(sr, 24);
+  hdr.writeUInt32LE(sr * o.channels * 4, 28);
+  hdr.writeUInt16LE(o.channels * 4, 32);
+  hdr.writeUInt16LE(32, 34);
+  hdr.write("data", 36, "ascii");
+  hdr.writeUInt32LE(data.length, 40);
+  return Buffer.concat([hdr, data]);
+}

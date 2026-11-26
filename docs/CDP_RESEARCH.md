@@ -130,3 +130,35 @@ current entries match; it runs in the test suite).
 3. Validate parameters before running, using registry ranges plus input-dependent limits; still surface CDP's own `ERROR:` text.
 4. Validate output (parseable, non-empty, finite samples, same channels and rate) before anything touches Live.
 5. Compare audio *data*, not files, when checking equivalence.
+
+## 9. Importing the whole library (scripts/import-cdp.ts)
+
+Hand-writing hundreds of definitions is not realistic, and usage text is too
+irregular to parse reliably (the mode appears as `mode`, `1-2` or a number;
+flag letters are only in prose). The importer uses CDP's own tables instead:
+
+1. **CDP8 source** — every `strcmp(prog_identifier_from_cmdline,"<sub>") … dz->process = <NAME>`
+   pair (303), process numbers from `#define`s (CDP 8 programs define theirs in
+   their own files), mode counts from `get_maxmode()` in `cdp2k/tklib1.c` or
+   `dz->maxmode` in standalone programs.
+2. **`tools/cdparams-ext`** — CDP's `cdparams`/`cdparams_other`, compiled from
+   the unmodified CDP8 source with one addition: after the normal output they
+   print the layout tables they already load (`param_list`, `option_list`,
+   `option_flags`, `variant_list`, `variant_flags`, `special_data`). Facts
+   learned building it: type codes `i`/`d` are constants and `I`/`D` may also
+   be breakpoint files; `param_list` has `0` placeholders for internal slots;
+   `NUMERIC` lines carry no display range; CDP sources use CRLF line endings.
+   Input-dependent limits are detected by querying again at 96 kHz, 7 s, or a
+   different window count.
+3. **Smoke tests** with the installed executables, each in its own temp
+   directory, on a 2 s 48 kHz float test signal (harmonic tone with vibrato,
+   noise bursts, envelope): sound input, then analysis input; output kind via
+   `sfprops`; stereo support; mono→stereo outputs; determinism; length change;
+   and that option flags are accepted with explicit default values.
+
+**Path handling finding**: several CDP programs (e.g. `modify brassage`,
+`frame shift`) fail on long paths or paths with spaces. The pipeline and the
+importer therefore run CDP *inside* the job directory with short relative file
+names. This also matters in Live, whose temp folder is `…/Ableton Extensions/…`.
+
+Results per process are in `docs/IMPORT_REPORT.md`.

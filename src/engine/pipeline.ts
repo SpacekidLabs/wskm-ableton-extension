@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { copyFile, mkdir, rm, readdir, rename, stat } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { basename, join, sep } from "node:path";
 import { checkPrograms, programPath, type CdpInstallation } from "./cdp.ts";
 import { buildArgs, validateValues, type Registry } from "./registry/registry.ts";
 import type { InputContext, ParamValues, ProcessorDef } from "./registry/types.ts";
@@ -113,7 +113,7 @@ export async function runJob(opts: JobOptions): Promise<JobResult> {
     // Rough cost model for progress: one unit per CDP invocation.
     const totalUnits = defs.reduce((n, d) => {
       const parts = d.input.channels === "mono" ? input.channels : 1;
-      const perPart = d.domain === "spectral" ? 3 : 1;
+      const perPart = 1 + (analysisIn(d) ? 1 : 0) + (analysisOut(d) ? 1 : 0);
       return n + parts * perPart + (parts > 1 ? 2 : 0);
     }, 0);
     let doneUnits = 0;
@@ -124,7 +124,11 @@ export async function runJob(opts: JobOptions): Promise<JobResult> {
       if (opts.signal?.aborted) throw new CancelledError();
       steps.push(step);
       opts.onProgress?.({ fraction: doneUnits / totalUnits, message: step.label });
-      const result = await runCdp(programPath(install, step.program), step.args, {
+      // CDP runs inside the job directory with short relative file names: several
+      // CDP programs mishandle long paths and paths containing spaces (Live's temp
+      // folder is ".../Ableton Extensions/..."), so absolute paths never reach CDP.
+      const rel = step.args.map((a) => (a.startsWith(jobDir + sep) ? a.slice(jobDir.length + 1) : a));
+      const result = await runCdp(programPath(install, step.program), rel, {
         cwd: jobDir,
         signal: opts.signal,
         onPosition: (sec) => {
@@ -152,7 +156,18 @@ export async function runJob(opts: JobOptions): Promise<JobResult> {
 
       // 1. Split to mono if the process requires it.
       let parts: string[];
-      if (def.input.channels === "mono" && currentInfo.channels > 1) {
+      if (def.input.channels === "stereo" && currentInfo.channels !== 2) {
+        if (currentInfo.channels !== 1) throw new JobError(`${def.name} needs a mono or stereo input`);
+        // Stereo-only process: CDP's own mono → stereo conversion first.
+        const st = name("stereo");
+        await exec({ label: label("make stereo"), program: "housekeep", args: ["chans", "5", current, st] }, currentInfo.durationSec);
+        parts = [st];
+      } else if (def.input.channels === "mono" && currentInfo.channels > 1 && def.output.channels) {
+        // The process makes its own channel layout (e.g. mono → stereo pan): feed it a CDP mono mix.
+        const mono = name("monomix");
+        await exec({ label: label("mix to mono"), program: "housekeep", args: ["chans", "4", current, mono] }, currentInfo.durationSec);
+        parts = [mono];
+      } else if (def.input.channels === "mono" && currentInfo.channels > 1) {
         parts = await splitChannels(current, currentInfo.channels, label("split channels"), exec, currentInfo.durationSec);
       } else {
         parts = [current];
@@ -164,16 +179,16 @@ export async function runJob(opts: JobOptions): Promise<JobResult> {
         const part = parts[pi]!;
         const tag = parts.length > 1 ? `s${si}c${pi + 1}` : `s${si}`;
         let src = part;
-        if (def.domain === "spectral") {
+        if (analysisIn(def)) {
           const ana = name(`${tag}_anal`, "ana");
           await exec({ label: label("analysis"), program: "pvoc", args: ["anal", "1", src, ana] }, currentInfo.durationSec);
           src = ana;
         }
-        const out = name(`${tag}_${def.program}`, def.domain === "spectral" ? "ana" : "wav");
+        const out = name(`${tag}_${def.program}`, analysisOut(def) ? "ana" : "wav");
         const args = buildArgs(def, values, { inputs: [src], outputs: [out], writeBreakpoint: brkWriter(si) });
         await exec({ label: label(parts.length > 1 ? `channel ${pi + 1}` : "processing"), program: def.program, args }, currentInfo.durationSec);
         let wav = out;
-        if (def.domain === "spectral") {
+        if (analysisOut(def)) {
           wav = name(`${tag}_synth`);
           await exec({ label: label("resynthesis"), program: "pvoc", args: ["synth", out, wav] }, currentInfo.durationSec);
         }
@@ -192,7 +207,9 @@ export async function runJob(opts: JobOptions): Promise<JobResult> {
       if (currentInfo.frames < 1) throw new JobError(`${def.name} produced no audio`);
     }
 
-    const check = await validateWav(current, { channels: input.channels, sampleRate: input.sampleRate });
+    const expectedChannels = defs.at(-1)!.output.channels ?? currentInfo.channels;
+    if (currentInfo.channels > 2) throw new JobError(`output has ${currentInfo.channels} channels; Live clips are mono or stereo`);
+    const check = await validateWav(current, { channels: expectedChannels, sampleRate: input.sampleRate });
     if (!check.ok) throw new JobError(`output failed validation: ${check.problems.join("; ")}`);
 
     const outputPath = join(jobDir, "output.wav");
@@ -207,6 +224,9 @@ export async function runJob(opts: JobOptions): Promise<JobResult> {
     throw new JobError((e as Error).message, step, (e as { result?: RunResult }).result?.stdout);
   }
 }
+
+const analysisIn = (d: ProcessorDef) => (d.io ? d.io.in === "analysis" : d.domain === "spectral");
+const analysisOut = (d: ProcessorDef) => (d.io ? d.io.out === "analysis" : d.domain === "spectral");
 
 async function splitChannels(
   file: string,

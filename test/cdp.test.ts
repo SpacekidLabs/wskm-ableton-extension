@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { before, describe, it } from "node:test";
 import { checkPrograms, locateCdp, programPath, type CdpInstallation } from "../src/engine/cdp.ts";
 import { runJob, sweepStaleJobs } from "../src/engine/pipeline.ts";
-import { buildArgs, builtinRegistry } from "../src/engine/registry/registry.ts";
+import { buildArgs, builtinGeneratedDefs, builtinRegistry, checkProcessorDef } from "../src/engine/registry/registry.ts";
 import { CancelledError, runCdp } from "../src/engine/runner.ts";
 import { hashWavData, readWavInfo } from "../src/engine/wav.ts";
 import { tempDir, writeWav } from "./helpers.ts";
@@ -326,3 +326,70 @@ describe("float headroom", () => {
     assert.ok((v.peak ?? 0) <= 1.0001, `peak ${v.peak}`);
   });
 });
+
+describe("generated (smoke-tested) library", () => {
+  it("every generated definition passes the schema checks and has a unique id", async () => {
+    const defs = builtinGeneratedDefs();
+    const ids = new Set<string>();
+    for (const d of defs) {
+      assert.deepEqual(checkProcessorDef(d), [], d.id);
+      assert.ok(!ids.has(d.id), `duplicate ${d.id}`);
+      ids.add(d.id);
+    }
+  });
+
+  // One representative per structural variant, run through the real pipeline on stereo input.
+  const variants: [string, (d: import("../src/engine/registry/types.ts").ProcessorDef) => boolean][] = [
+    ["time-domain, stereo-capable", (d) => d.domain === "time" && d.input.channels === "any" && d.deterministic],
+    ["time-domain, mono-only (split per channel)", (d) => d.domain === "time" && d.input.channels === "mono" && !d.output.channels && d.deterministic],
+    ["mono → stereo (mixdown first)", (d) => d.output.channels === 2],
+    ["spectral analysis → analysis", (d) => d.io?.in === "analysis" && d.io.out === "analysis" && d.deterministic],
+    ["spectral analysis → sound", (d) => d.io?.in === "analysis" && d.io.out === "sound"],
+    ["with option flags", (d) => d.params.some((p) => p.cli.kind === "flag") && d.deterministic],
+  ];
+  for (const [label, pick] of variants) {
+    it(`pipeline runs a ${label} processor with its defaults`, async (t) => {
+      if (!install) return t.skip("CDP not installed");
+      const def = builtinGeneratedDefs().find(pick);
+      if (!def) return t.skip("no generated processor of this kind");
+      const d = await work(`gen-${def.id}`);
+      const { makeRichWav } = await import("./helpers.ts");
+      const { writeFile } = await import("node:fs/promises");
+      const input = join(d, "..", `gen-in-${def.id}.wav`);
+      await writeFile(input, makeRichWav({ channels: 2, seconds: 2 }));
+      const flagValues = Object.fromEntries(def.params.filter((p) => p.cli.kind === "flag").map((p) => [p.id, p.default]));
+      const job = await runJob({ install: install!, registry: reg, workRoot: d, inputPath: input, chain: [{ processorId: def.id, values: flagValues }] });
+      assert.ok(job.output.frames > 0, def.id);
+      assert.equal(job.output.channels, def.output.channels ?? 2, def.id);
+    });
+  }
+});
+
+describe("stereo-only processors", () => {
+  it("a mono clip is made stereo by CDP before a stereo-only process", async (t) => {
+    if (!install) return t.skip("CDP not installed");
+    const def = builtinGeneratedDefs().find((d) => d.id === "spin.stereo.m1") ?? builtinGeneratedDefs().find((d) => d.input.channels === "stereo" && d.params.length > 0);
+    if (!def) return t.skip("no stereo-only processor generated");
+    const d = await work(`stereo-only-${def.id}`);
+    const { makeRichWav } = await import("./helpers.ts");
+    const { writeFile } = await import("node:fs/promises");
+    const input = join(d, "..", `stereo-only-in.wav`);
+    await writeFile(input, makeRichWav({ channels: 1, seconds: 2 }));
+    const job = await runJob({ install: install!, registry: reg, workRoot: d, inputPath: input, chain: [{ processorId: def.id, values: {} }] });
+    assert.equal(job.steps[0]!.program, "housekeep");
+    assert.deepEqual(job.steps[0]!.args.slice(0, 2), ["chans", "5"]);
+    assert.equal(job.output.channels, 2);
+  });
+});
+
+  it("output with NaN samples (phase 2 on dual-mono) is rejected, never placed", async (t) => {
+    if (!install) return t.skip("CDP not installed");
+    if (!reg.processors.has("phase.phase.m2")) return t.skip("phase 2 not generated");
+    const d = await work("nan-reject");
+    const { makeRichWav } = await import("./helpers.ts");
+    const { writeFile } = await import("node:fs/promises");
+    const input = join(d, "..", "nan-in.wav");
+    await writeFile(input, makeRichWav({ channels: 1, seconds: 1 }));
+    await assert.rejects(runJob({ install: install!, registry: reg, workRoot: d, inputPath: input, chain: [{ processorId: "phase.phase.m2", values: {} }] }), /non-finite/);
+    assert.deepEqual(await readdir(d), []);
+  });

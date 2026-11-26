@@ -9,7 +9,10 @@
   <div class="app">
     <aside class="browser">
       <input id="search" type="search" placeholder="Search processors" autocomplete="off" spellcheck="false">
-      <div id="categories" class="chips"></div>
+      <div class="filters">
+        <select id="categories" aria-label="Category"></select>
+        <label class="dim small"><input type="checkbox" id="verifiedOnly"> verified only</label>
+      </div>
       <div id="list" class="list" role="listbox" aria-label="Processors"></div>
       <div class="status" id="cdpStatus"></div>
     </aside>
@@ -37,8 +40,10 @@
           <a id="docs" target="_blank" rel="noreferrer">CDP docs</a>
         </div>
         <p id="procDesc" class="dim"></p>
+        <div id="procBadges" class="badges"></div>
         <form id="params" class="params" autocomplete="off"></form>
         <div id="help" class="help"></div>
+        <details id="usageBox" class="usage" hidden><summary>CDP help text</summary><pre id="usage"></pre></details>
       </section>
 
       <section class="waves">

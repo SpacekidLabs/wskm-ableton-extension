@@ -7,6 +7,7 @@ import type {
   ProcessorDef,
 } from "./types.ts";
 import data from "./processors.json" with { type: "json" };
+import generated from "./generated.json" with { type: "json" };
 
 const ID_RE = /^[a-z0-9]+(\.[a-z0-9]+)+$/;
 const PROGRAM_RE = /^[a-z0-9_]+$/;
@@ -26,7 +27,7 @@ export function checkProcessorDef(def: ProcessorDef): string[] {
   if (def.mode !== undefined && (!Number.isInteger(def.mode) || def.mode < 1)) p.push(`${where}: mode must be a positive integer`);
   if (def.domain !== "time" && def.domain !== "spectral") p.push(`${where}: domain must be time|spectral`);
   if (def.domain === "spectral" && def.input?.channels !== "mono") p.push(`${where}: spectral processors operate on mono analysis files`);
-  if (!["any", "mono"].includes(def.input?.channels)) p.push(`${where}: input.channels must be any|mono`);
+  if (!["any", "mono", "stereo"].includes(def.input?.channels)) p.push(`${where}: input.channels must be any|mono|stereo`);
   if (!["same", "variable"].includes(def.output?.length)) p.push(`${where}: output.length must be same|variable`);
   if (!def.verification?.status) p.push(`${where}: missing verification status`);
   const ids = new Set<string>();
@@ -81,18 +82,32 @@ export class Registry {
   /** Programs a processor needs, including pipeline helpers. */
   requiredPrograms(def: ProcessorDef, inputChannels: number): string[] {
     const s = new Set([def.program]);
-    if (def.domain === "spectral") s.add("pvoc");
+    if (def.domain === "spectral" || def.io?.in === "analysis" || def.io?.out === "analysis") s.add("pvoc");
+    if (def.input.channels === "stereo" && inputChannels === 1) s.add("housekeep");
     if (def.input.channels === "mono" && inputChannels > 1) {
       s.add("housekeep");
-      s.add("submix");
+      if (!def.output.channels) s.add("submix");
     }
     return [...s];
   }
 }
 
+export function builtinCuratedDefs(): ProcessorDef[] {
+  return (data as { processors: ProcessorDef[] }).processors;
+}
+
+export function builtinGeneratedDefs(): ProcessorDef[] {
+  return (generated as unknown as { processors: ProcessorDef[] }).processors;
+}
+
 let builtin: Registry | null = null;
+/** Curated (verified) definitions plus the generated, smoke-tested library. Curated ids win. */
 export function builtinRegistry(): Registry {
-  builtin ??= new Registry((data as { processors: ProcessorDef[] }).processors);
+  if (!builtin) {
+    const curated = builtinCuratedDefs();
+    const ids = new Set(curated.map((d) => d.id));
+    builtin = new Registry([...curated, ...builtinGeneratedDefs().filter((d) => !ids.has(d.id))]);
+  }
   return builtin;
 }
 

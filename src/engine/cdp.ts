@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { clearTimeout, setTimeout } from "node:timers";
 
@@ -79,7 +79,8 @@ export function probe(path: string, args: string[] = [], timeoutMs = 8000): Prom
     };
     let child;
     try {
-      child = spawn(path, args, { shell: false, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+      // Run from the temp dir so a misbehaving program can never write into the cwd (e.g. a project folder).
+      child = spawn(path, args, { cwd: tmpdir(), shell: false, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
     } catch (e) {
       finish({ ok: false, output: "", errorCode: (e as NodeJS.ErrnoException).code ?? "SPAWN_THROW" });
       return;

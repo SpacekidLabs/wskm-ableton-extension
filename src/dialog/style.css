@@ -38,6 +38,17 @@ input:focus, select:focus, button:focus-visible { outline: 1px solid var(--accen
 /* browser */
 .browser { background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
 .browser #search { margin: 8px; }
+.filters { display: flex; gap: 6px; align-items: center; padding: 0 8px 6px; }
+.filters select { flex: 1; min-width: 0; }
+.small { font-size: 10px; white-space: nowrap; }
+.small input { vertical-align: -2px; margin: 0 2px 0 0; accent-color: var(--accent); }
+.badges { display: flex; gap: 4px; margin: -4px 0 10px; }
+.badge { font-size: 9px; padding: 1px 5px; border: 1px solid var(--line); border-radius: 2px; color: var(--dim); text-transform: uppercase; letter-spacing: .03em; }
+.badge.ok { color: #7cc48b; border-color: #3f6a48; }
+.badge.warn { color: var(--warn); border-color: #6a5a2a; }
+.usage { margin-top: 12px; }
+.usage summary { color: var(--dim); cursor: default; }
+.usage pre { white-space: pre-wrap; font: 10px/1.35 ui-monospace, Menlo, monospace; color: var(--text); background: var(--bg); border: 1px solid var(--line); padding: 8px; max-height: 260px; overflow: auto; }
 .chips { display: flex; flex-wrap: wrap; gap: 3px; padding: 0 8px 6px; }
 .chips button { height: 18px; padding: 0 6px; font-size: 10px; }
 .chips button.on { color: #1a1a1a; background: var(--text); border-color: var(--text); }
@@ -47,6 +58,10 @@ input:focus, select:focus, button:focus-visible { outline: 1px solid var(--accen
 .item:hover { background: #363636; }
 .item.sel { background: #4a4a4a; color: var(--bright); }
 .item .star { color: var(--accent); font-size: 10px; width: 10px; }
+.item .nm { overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
+.item .tag { flex: none; }
+.list { overflow-x: hidden; }
+.stage > span { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .item .tag { margin-left: auto; color: var(--dim); font-size: 9px; }
 .status { padding: 6px 10px; border-top: 1px solid var(--line); color: var(--dim); font-size: 10px; word-break: break-all; }
 

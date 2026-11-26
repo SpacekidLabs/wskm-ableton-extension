@@ -80,29 +80,28 @@ const S = {
 
 // ------------------------------------------------------------------ browser
 function renderCategories() {
-  const cats = ["All", "★", ...new Set(BOOT.processors.map((p) => p.category))];
+  const counts = new Map();
+  for (const p of BOOT.processors) counts.set(p.category, (counts.get(p.category) || 0) + 1);
   const el = $("categories");
   el.textContent = "";
-  for (const c of cats) {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.textContent = c;
-    b.className = c === S.category ? "on" : "";
-    b.onclick = () => {
-      S.category = c;
-      renderCategories();
-      renderList();
-    };
-    el.appendChild(b);
-  }
+  el.add(new Option(`All categories (${BOOT.processors.length})`, "All"));
+  el.add(new Option("★ Favorites", "★"));
+  for (const c of [...counts.keys()].sort()) el.add(new Option(`${c} (${counts.get(c)})`, c));
+  el.value = S.category;
+  el.onchange = () => {
+    S.category = el.value;
+    renderList();
+  };
 }
+const isVerified = (p) => p.verification.status === "verified-cli" || p.verification.status === "verified-live";
 
 function renderList() {
   const q = S.query.trim().toLowerCase();
   const favs = new Set(S.settings.favorites);
   const match = (p) =>
     (!q || [p.name, p.category, p.description, p.program, p.subcommand || ""].join(" ").toLowerCase().includes(q)) &&
-    (S.category === "All" || (S.category === "★" ? favs.has(p.id) : p.category === S.category));
+    (S.category === "All" || (S.category === "★" ? favs.has(p.id) : p.category === S.category)) &&
+    (!S.verifiedOnly || isVerified(p));
   const list = $("list");
   list.textContent = "";
   const groups = new Map();
@@ -126,7 +125,7 @@ function renderList() {
       d.innerHTML = `<span class="star"></span><span class="nm"></span><span class="tag"></span>`;
       d.querySelector(".star").textContent = favs.has(p.id) ? "★" : "";
       d.querySelector(".nm").textContent = p.name;
-      d.querySelector(".tag").textContent = p.domain === "spectral" ? "spec" : "";
+      d.querySelector(".tag").textContent = [isVerified(p) ? "✓" : "", p.domain === "spectral" ? "spec" : "", p.deterministic ? "" : "rnd"].filter(Boolean).join(" ");
       d.onclick = () => {
         selectProcessor(p.id);
         // Clicking a processor sets the current stage's processor.
@@ -150,6 +149,25 @@ function selectProcessor(id) {
   $("procName").textContent = p.name;
   $("procDesc").textContent = p.description + (p.input.channels === "mono" ? " (CDP processes mono only; channels are processed separately.)" : "");
   $("docs").href = p.docs;
+  const badges = $("procBadges");
+  badges.textContent = "";
+  const badge = (text, cls, title) => {
+    const b = document.createElement("span");
+    b.className = "badge " + (cls || "");
+    b.textContent = text;
+    if (title) b.title = title;
+    badges.appendChild(b);
+  };
+  if (isVerified(p)) badge("verified", "ok", "Checked against direct CDP command-line runs by automated tests.");
+  else badge("smoke-tested", "warn", "Imported automatically: CDP accepted its default values on test audio. Some parameter combinations may fail; CDP's error is shown if so.");
+  if (p.domain === "spectral") badge("spectral", "", "Runs on a phase-vocoder analysis (pvoc anal → process → pvoc synth).");
+  if (p.input.channels === "mono" && !p.output.channels) badge("per channel", "", "CDP processes mono only; stereo clips are processed one channel at a time.");
+  if (p.output.channels === 2) badge("mono → stereo", "", "Stereo clips are mixed to mono first (CDP housekeep chans 4).");
+  if (p.input.channels === "stereo") badge("stereo only", "", "Mono clips are made stereo first (CDP housekeep chans 5).");
+  if (p.output.length === "variable") badge("length changes");
+  if (!p.deterministic) badge("random", "", "Each run gives a different result.");
+  $("usage").textContent = p.usage || "";
+  $("usageBox").hidden = !p.usage;
   $("fav").textContent = S.settings.favorites.includes(id) ? "★" : "☆";
   $("fav").classList.toggle("on", S.settings.favorites.includes(id));
   renderList();
@@ -516,6 +534,10 @@ async function saveSettings(patch) {
 
 // ------------------------------------------------------------------ wiring
 function wire() {
+  $("verifiedOnly").onchange = (e) => {
+    S.verifiedOnly = e.target.checked;
+    renderList();
+  };
   $("search").oninput = (e) => {
     S.query = e.target.value;
     renderList();

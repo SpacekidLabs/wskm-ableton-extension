@@ -13,13 +13,14 @@
 // query with a representative 48 kHz, 2 s file.
 import { spawnSync } from "node:child_process";
 import { locateCdp, programPath } from "../src/engine/cdp.ts";
-import { builtinRegistry } from "../src/engine/registry/registry.ts";
+import { builtinCuratedDefs } from "../src/engine/registry/registry.ts";
 import type { ProcessorDef } from "../src/engine/registry/types.ts";
 
 export interface CdParam {
   display: string;
   name: string;
-  kind?: "D" | "I";
+  /** i/d constant int/double; I/D may also be a breakpoint file. */
+  kind?: "d" | "D" | "i" | "I";
   min?: number;
   max?: number;
   def?: number;
@@ -31,12 +32,12 @@ export function parseCdparams(out: string): CdParam[] {
   const params: CdParam[] = [];
   for (const line of out.split(/\r?\n/)) {
     if (line.startsWith("ENDPARAMS")) break;
-    const m = /^(\w+)\s+"([^"]*)"(?:\s+([DI])\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+))?/.exec(line.trim());
+    const m = /^(\w+)\s+"([^"]*)"(?:\s+([dDiI])\s+(\S+)\s+(\S+)\s+(\S+)(?:\s+(\S+)\s+(\S+))?)?/.exec(line.trim());
     if (!m) continue;
     params.push({
       display: m[1]!,
       name: m[2]!,
-      ...(m[3] ? { kind: m[3] as "D" | "I", min: +m[4]!, max: +m[5]!, def: +m[6]!, dlo: +m[7]!, dhi: +m[8]! } : {}),
+      ...(m[3] ? { kind: m[3] as CdParam["kind"], min: +m[4]!, max: +m[5]!, def: +m[6]!, dlo: +(m[7] ?? m[4]!), dhi: +(m[8] ?? m[5]!) } : {}),
     });
   }
   return params;
@@ -65,7 +66,8 @@ async function main() {
     return;
   }
   let problems = 0;
-  for (const def of builtinRegistry().list({ includeUnverified: true })) {
+  // Curated entries only: generated ones are produced from cdparams by scripts/import-cdp.ts.
+  for (const def of builtinCuratedDefs()) {
     if (def.cdpProcess === undefined) continue;
     const cd = parseCdparams(query(bin, def));
     const numeric = def.params.filter((p) => p.type !== "bool");
@@ -78,7 +80,7 @@ async function main() {
     numeric.forEach((p, i) => {
       const c = cdNum[i];
       if (!c) return;
-      if ((p.type === "int") !== (c.kind === "I")) diffs.push(`${p.id}: type ${p.type} vs ${c.kind}`);
+      if ((p.type === "int") !== /[iI]/.test(c.kind!)) diffs.push(`${p.id}: type ${p.type} vs ${c.kind}`);
       if (p.min !== undefined && !p.minFrom && Math.abs(p.min - c.min!) > 1e-6) diffs.push(`${p.id}: min ${p.min} vs ${c.min}`);
       if (p.max !== undefined && !p.maxFrom && Math.abs(p.max - c.max!) > 1e-6) diffs.push(`${p.id}: max ${p.max} vs ${c.max}`);
       if (typeof p.default === "number" && Math.abs(p.default - c.def!) > 1e-6) diffs.push(`${p.id}: default ${p.default} vs ${c.def}`);
